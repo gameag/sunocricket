@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SunoCricket — Multi-Agent Commentary</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #0a0a0f; --card: #14141f; --card-border: #1e1e2e;
+      --text: #e4e4e7; --text-dim: #71717a; --accent: #6366f1;
+      --green: #22c55e; --red: #ef4444; --yellow: #eab308;
+      --orange: #f97316; --cyan: #06b6d4;
+      --lead-color: #f59e0b; --color-color: #8b5cf6; --analyst-color: #06b6d4;
+    }
+    body { font-family: 'SF Pro Display', -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* ── Tabs ── */
+    .tab-bar { display: flex; border-bottom: 1px solid var(--card-border); padding: 0 1rem; position: sticky; top: 0; background: var(--bg); z-index: 100; }
+    .tab { padding: 0.75rem 1.5rem; font-size: 0.82rem; font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent; color: var(--text-dim); transition: all 0.15s; }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── Match Selector ── */
+    #match-selector { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh; padding: 2rem; }
+    #match-selector h1 { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.5rem; }
+    #match-selector .subtitle { color: var(--text-dim); font-size: 0.85rem; margin-bottom: 2rem; }
+    .match-list { display: flex; flex-direction: column; gap: 0.5rem; width: 100%; max-width: 500px; }
+    .match-item { display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.2rem; background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; cursor: pointer; transition: all 0.15s; }
+    .match-item:hover { border-color: var(--accent); background: #1a1a2e; }
+    .match-item .teams { font-weight: 600; font-size: 0.95rem; }
+    .match-item .series { font-size: 0.75rem; color: var(--text-dim); margin-top: 2px; }
+    .status-live { background: rgba(34,197,94,0.15); color: var(--green); font-size: 0.7rem; font-weight: 600; text-transform: uppercase; padding: 3px 8px; border-radius: 4px; }
+    .status-upcoming { background: rgba(234,179,8,0.15); color: var(--yellow); font-size: 0.7rem; font-weight: 600; text-transform: uppercase; padding: 3px 8px; border-radius: 4px; }
+
+    /* ── Main Layout ── */
+    #match-view { display: none; max-width: 1100px; margin: 0 auto; padding: 1rem; }
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+    .header .series-name { font-size: 0.8rem; color: var(--text-dim); }
+    .live-badge { display: flex; align-items: center; gap: 6px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--red); }
+    .live-dot { width: 8px; height: 8px; background: var(--red); border-radius: 50%; animation: pulse 1.5s ease-in-out infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    .back-btn { background: none; border: 1px solid var(--card-border); color: var(--text-dim); padding: 4px 12px; border-radius: 6px; font-size: 0.75rem; cursor: pointer; }
+    .back-btn:hover { border-color: var(--text-dim); color: var(--text); }
+
+    /* ── Scoreboard ── */
+    .scoreboard { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 1.2rem; margin-bottom: 1rem; }
+    .team-score { display: flex; flex-direction: column; }
+    .team-score.away { text-align: right; }
+    .team-name { font-size: 0.8rem; font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
+    .score-big { font-size: 2.4rem; font-weight: 700; line-height: 1; }
+    .score-overs { font-size: 0.85rem; color: var(--text-dim); margin-top: 4px; }
+    .score-divider { font-size: 1.2rem; color: var(--text-dim); padding: 0 1.5rem; font-weight: 300; }
+    .score-dim { color: var(--text-dim); }
+
+    /* ── Status + Win Prob ── */
+    .target-bar { background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 0.55rem 1rem; margin-bottom: 0.75rem; text-align: center; font-size: 0.82rem; font-weight: 600; display: none; }
+    .target-bar .highlight { color: var(--orange); }
+
+    .win-prob { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.75rem; background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 0.5rem 1rem; display: none; }
+    .win-prob .team-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; min-width: 36px; }
+    .win-prob .bar-track { flex: 1; height: 8px; background: var(--card-border); border-radius: 4px; overflow: hidden; display: flex; }
+    .win-prob .bar-fill-1 { height: 100%; background: var(--orange); transition: width 0.5s ease; border-radius: 4px 0 0 4px; }
+    .win-prob .bar-fill-2 { height: 100%; background: var(--cyan); transition: width 0.5s ease; border-radius: 0 4px 4px 0; }
+    .win-prob .pct { font-size: 0.8rem; font-weight: 700; min-width: 32px; text-align: right; }
+    .win-prob .pct.t1 { color: var(--orange); } .win-prob .pct.t2 { color: var(--cyan); }
+
+    /* ── Players Row ── */
+    .players-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem; margin-bottom: 1rem; }
+    .player-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 12px; padding: 0.75rem; }
+    .player-card .role { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); margin-bottom: 4px; }
+    .player-card .name { font-weight: 600; font-size: 0.88rem; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .player-card .name.on-strike::after { content: " *"; color: var(--accent); }
+    .player-card .primary-stat { font-size: 1.5rem; font-weight: 700; line-height: 1; margin-bottom: 4px; }
+    .player-card .primary-stat small { font-size: 0.85rem; font-weight: 400; color: var(--text-dim); }
+    .player-card.bowler-card { border-color: rgba(249,115,22,0.2); }
+
+    /* ── Agent badge ── */
+    .agent-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 8px; border-radius: 4px; }
+    .agent-badge.lead { background: rgba(245,158,11,0.15); color: var(--lead-color); }
+    .agent-badge.color { background: rgba(139,92,246,0.15); color: var(--color-color); }
+    .agent-badge.analyst { background: rgba(6,182,212,0.15); color: var(--analyst-color); }
+    .agent-badge.score-fetcher { background: rgba(34,197,94,0.15); color: var(--green); }
+
+    /* ── Commentary Feed ── */
+    .commentary-section { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 1rem; }
+    .commentary-section .section-title { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); margin-bottom: 0.8rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--card-border); display: flex; align-items: center; justify-content: space-between; }
+    .commentary-list { display: flex; flex-direction: column; gap: 0; max-height: 500px; overflow-y: auto; }
+    .commentary-item { display: flex; gap: 0.7rem; padding: 0.6rem 0; border-bottom: 1px solid var(--card-border); animation: fadeIn 0.3s ease; }
+    .commentary-item:last-child { border-bottom: none; }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:translateY(0)} }
+    .commentary-item .over-label { font-size: 0.75rem; font-weight: 600; color: var(--text-dim); min-width: 32px; padding-top: 2px; }
+    .commentary-item .outcome-badge { min-width: 32px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-size: 0.7rem; font-weight: 700; background: var(--card); border: 1px solid var(--card-border); flex-shrink: 0; }
+    .ball-pip.dot { color: var(--text-dim); } .ball-pip.runs { color: var(--text); }
+    .ball-pip.four { background: rgba(34,197,94,0.15); color: var(--green); border-color: rgba(34,197,94,0.3); }
+    .ball-pip.six { background: rgba(234,179,8,0.15); color: var(--yellow); border-color: rgba(234,179,8,0.3); }
+    .ball-pip.wicket { background: rgba(239,68,68,0.15); color: var(--red); border-color: rgba(239,68,68,0.3); }
+    .ball-pip.extra { color: var(--cyan); }
+    .commentary-item .text { font-size: 0.82rem; line-height: 1.5; flex: 1; }
+    .commentary-item .text .ball-desc { font-weight: 600; display: block; font-size: 0.78rem; margin-bottom: 4px; }
+    .commentary-item .segment { margin-bottom: 6px; }
+    .commentary-item .segment .seg-text { color: #d4d4d8; display: block; margin-top: 2px; }
+
+    /* ── Radio controls ── */
+    .radio-controls { display: flex; gap: 8px; align-items: center; }
+    .radio-btn { padding: 4px 14px; border-radius: 6px; font-weight: 700; font-size: 0.75rem; cursor: pointer; border: 1px solid; transition: all 0.15s; }
+    .radio-btn.off { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.3); color: #ef4444; }
+    .radio-btn.on { background: rgba(34,197,94,0.15); border-color: rgba(34,197,94,0.3); color: #22c55e; }
+    .now-speaking { font-size: 0.7rem; color: var(--text-dim); font-style: italic; }
+
+    /* ── Language toggle ── */
+    .lang-toggle { display:flex; gap:2px; background:var(--card); border:1px solid var(--card-border); border-radius:6px; overflow:hidden; }
+    .lang-btn { padding:4px 10px; font-size:0.7rem; font-weight:700; cursor:pointer; border:none; background:transparent; color:var(--text-dim); transition:all 0.15s; }
+    .lang-btn:hover { color:var(--text); }
+    .lang-btn.active { background:var(--accent); color:#fff; }
+
+    /* ── Observability Panel ── */
+    .obs-container { max-width: 1200px; margin: 0 auto; padding: 1rem; }
+    .obs-header { display: flex; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .obs-stat { background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 0.7rem 1rem; flex: 1; min-width: 120px; }
+    .obs-stat .label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); margin-bottom: 2px; }
+    .obs-stat .value { font-size: 1.1rem; font-weight: 700; }
+
+    .obs-search { display: flex; gap: 8px; margin-bottom: 1rem; }
+    .obs-search input { flex: 1; background: var(--card); border: 1px solid var(--card-border); border-radius: 8px; padding: 0.5rem 0.8rem; color: var(--text); font-size: 0.82rem; outline: none; }
+    .obs-search input:focus { border-color: var(--accent); }
+    .obs-search button { background: var(--accent); color: white; border: none; border-radius: 8px; padding: 0.5rem 1rem; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+
+    /* ── Runs table ── */
+    .runs-table { width: 100%; border-collapse: collapse; }
+    .runs-table th { text-align: left; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--card-border); }
+    .runs-table td { font-size: 0.78rem; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--card-border); }
+    .runs-table tr { cursor: pointer; transition: background 0.1s; }
+    .runs-table tr:hover { background: #1a1a2e; }
+    .run-status { font-size: 0.65rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; }
+    .run-status.completed { background: rgba(34,197,94,0.15); color: var(--green); }
+    .run-status.failed { background: rgba(239,68,68,0.15); color: var(--red); }
+    .run-status.running { background: rgba(234,179,8,0.15); color: var(--yellow); }
+
+    /* ── Trace tree ── */
+    .trace-panel { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 1rem; margin-top: 1rem; display: none; }
+    .trace-panel.visible { display: block; }
+    .trace-panel .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem; }
+    .trace-panel .panel-title { font-size: 0.82rem; font-weight: 700; }
+    .trace-node { padding: 0.4rem 0; border-left: 2px solid var(--card-border); margin-left: 12px; padding-left: 12px; }
+    .trace-node.depth-0 { margin-left: 0; border-left: none; padding-left: 0; }
+    .trace-node .node-header { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; }
+    .trace-node .node-agent { font-weight: 700; }
+    .trace-node .node-action { color: var(--text-dim); }
+    .trace-node .node-duration { font-size: 0.7rem; color: var(--text-dim); }
+    .trace-node .node-tokens { font-size: 0.65rem; color: var(--cyan); }
+    .trace-node .node-output { font-size: 0.75rem; color: #a1a1aa; margin-top: 4px; padding: 4px 8px; background: rgba(255,255,255,0.03); border-radius: 6px; white-space: pre-wrap; word-break: break-word; max-height: 120px; overflow-y: auto; }
+
+    /* ── Diff panel ── */
+    .diff-panel { margin-top: 1rem; display: none; }
+    .diff-panel.visible { display: block; }
+    .diff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .diff-col { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 1rem; }
+    .diff-col .diff-title { font-size: 0.75rem; font-weight: 700; color: var(--text-dim); margin-bottom: 0.5rem; }
+
+    /* ── Alerts ── */
+    .alert-item { display: flex; align-items: center; gap: 8px; padding: 0.5rem 0.8rem; background: var(--card); border: 1px solid var(--card-border); border-radius: 8px; margin-bottom: 0.5rem; font-size: 0.78rem; }
+    .alert-item.warning { border-color: rgba(234,179,8,0.3); }
+    .alert-item.error { border-color: rgba(239,68,68,0.3); }
+    .alert-severity { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; }
+    .alert-severity.warning { background: rgba(234,179,8,0.15); color: var(--yellow); }
+    .alert-severity.error { background: rgba(239,68,68,0.15); color: var(--red); }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--card-border); border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+  <!-- Tab Bar -->
+  <div class="tab-bar">
+    <div class="tab active" onclick="switchTab('commentary')">Commentary</div>
+    <div class="tab" onclick="switchTab('observability')">Observability</div>
+    <div class="tab" onclick="switchTab('youtube')">YouTube</div>
+  </div>
+
+  <!-- ═══════ COMMENTARY TAB ═══════ -->
+  <div class="tab-panel active" id="tab-commentary">
+
+    <!-- Match Selector -->
+    <div id="match-selector">
+      <h1>SunoCricket</h1>
+      <div class="subtitle">Multi-Agent Cricket Commentary System</div>
+      <div class="match-list" id="match-list"></div>
+    </div>
+
+    <!-- Match View -->
+    <div id="match-view">
+      <div class="header">
+        <div>
+          <div class="series-name" id="series-name"></div>
+          <button class="back-btn" onclick="showSelector()">Back</button>
+        </div>
+        <div class="radio-controls">
+          <div class="lang-toggle" id="lang-toggle">
+            <button class="lang-btn" data-lang="en" onclick="switchLang('en')">EN</button>
+            <button class="lang-btn active" data-lang="hi" onclick="switchLang('hi')">HI</button>
+            <button class="lang-btn" data-lang="kn" onclick="switchLang('kn')">KN</button>
+            <button class="lang-btn" data-lang="pa" onclick="switchLang('pa')">PA</button>
+            <button class="lang-btn" data-lang="hr" onclick="switchLang('hr')">HR</button>
+            <button class="lang-btn" data-lang="bh" onclick="switchLang('bh')">BH</button>
+          </div>
+          <span class="now-speaking" id="now-speaking"></span>
+          <button class="radio-btn off" id="radio-btn" onclick="toggleRadio()">Radio OFF</button>
+          <div class="live-badge"><div class="live-dot"></div> LIVE</div>
+        </div>
+      </div>
+
+      <div class="scoreboard">
+        <div class="team-score">
+          <div class="team-name" id="team1-name">&mdash;</div>
+          <div class="score-big" id="team1-score">&mdash;</div>
+          <div class="score-overs" id="team1-overs"></div>
+        </div>
+        <div class="score-divider">vs</div>
+        <div class="team-score away">
+          <div class="team-name" id="team2-name">&mdash;</div>
+          <div class="score-big score-dim" id="team2-score">&mdash;</div>
+          <div class="score-overs" id="team2-overs"></div>
+        </div>
+      </div>
+
+      <div class="target-bar" id="target-bar"></div>
+
+      <div class="win-prob" id="win-prob">
+        <span class="team-label" id="wp-team1">&mdash;</span>
+        <span class="pct t1" id="wp-pct1">0%</span>
+        <div class="bar-track"><div class="bar-fill-1" id="wp-bar1" style="width:50%"></div><div class="bar-fill-2" id="wp-bar2" style="width:50%"></div></div>
+        <span class="pct t2" id="wp-pct2">0%</span>
+        <span class="team-label" id="wp-team2">&mdash;</span>
+      </div>
+
+      <div class="players-grid">
+        <div class="player-card"><div class="role">Batsman</div><div class="name" id="bat1-name">&mdash;</div><div class="primary-stat"><span id="bat1-runs">0</span><small> (<span id="bat1-balls">0</span>)</small></div></div>
+        <div class="player-card"><div class="role">Batsman</div><div class="name" id="bat2-name">&mdash;</div><div class="primary-stat"><span id="bat2-runs">0</span><small> (<span id="bat2-balls">0</span>)</small></div></div>
+        <div class="player-card bowler-card"><div class="role">Bowler</div><div class="name" id="bowler-name">&mdash;</div><div class="primary-stat"><span id="bowler-figures">0-0</span><small> (<span id="bowler-overs">0</span>)</small></div></div>
+      </div>
+
+      <div class="commentary-section">
+        <div class="section-title">
+          <span>Multi-Agent Commentary</span>
+          <span style="font-size:0.65rem;color:var(--text-dim)">Director &rarr; Analyst &rarr; Lead &rarr; Color</span>
+        </div>
+        <div class="commentary-list" id="commentary-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════ OBSERVABILITY TAB ═══════ -->
+  <div class="tab-panel" id="tab-observability">
+    <div class="obs-container">
+      <h2 style="font-size:1.1rem;margin-bottom:1rem;">Agent Observability</h2>
+
+      <!-- Stats -->
+      <div class="obs-header" id="obs-stats"></div>
+
+      <!-- Search -->
+      <div class="obs-search">
+        <input type="text" id="trace-search" placeholder="Search traces (agent name, output text...)">
+        <button onclick="doTraceSearch()">Search</button>
+        <button onclick="loadRuns()" style="background:var(--card);border:1px solid var(--card-border);">Refresh</button>
+      </div>
+
+      <!-- Alerts -->
+      <div id="alerts-container" style="margin-bottom:1rem;"></div>
+
+      <!-- Diff controls -->
+      <div style="display:flex;gap:8px;margin-bottom:0.5rem;align-items:center;">
+        <span style="font-size:0.7rem;color:var(--text-dim);">Select two runs and click Diff:</span>
+        <button onclick="doDiff()" style="background:var(--accent);color:white;border:none;border-radius:6px;padding:4px 12px;font-size:0.75rem;font-weight:600;cursor:pointer;">Diff Selected</button>
+      </div>
+
+      <!-- Runs table -->
+      <table class="runs-table">
+        <thead>
+          <tr>
+            <th><input type="checkbox" disabled style="visibility:hidden;width:16px;"></th>
+            <th>Run ID</th>
+            <th>Ball</th>
+            <th>Agent Flow</th>
+            <th>Tokens</th>
+            <th>Cost</th>
+            <th>Duration</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="runs-tbody"></tbody>
+      </table>
+
+      <!-- Trace panel -->
+      <div class="trace-panel" id="trace-panel">
+        <div class="panel-header">
+          <span class="panel-title">Trace Tree — <span id="trace-run-id"></span></span>
+          <button class="back-btn" onclick="document.getElementById('trace-panel').classList.remove('visible')">Close</button>
+        </div>
+        <div id="trace-tree"></div>
+      </div>
+
+      <!-- Diff panel -->
+      <div class="diff-panel" id="diff-panel">
+        <div class="panel-header" style="display:flex;justify-content:space-between;margin-bottom:0.5rem;">
+          <span style="font-size:0.82rem;font-weight:700;">Run Diff</span>
+          <button class="back-btn" onclick="document.getElementById('diff-panel').classList.remove('visible')">Close</button>
+        </div>
+        <div class="diff-grid" id="diff-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════ YOUTUBE OVERLAY TAB ═══════ -->
+  <div class="tab-panel" id="tab-youtube">
+    <style>
+      .yt-container { width:100%; max-width:1280px; margin:0 auto; aspect-ratio:16/9; background:#060a10; position:relative; overflow:hidden; display:flex; flex-direction:column; font-family:'SF Pro Display',-apple-system,system-ui,sans-serif; }
+
+      /* ── Stadium background ── */
+      .stadium-bg { position:absolute; inset:0; z-index:0; overflow:hidden; }
+      .stadium-bg .sky { position:absolute; inset:0; background:linear-gradient(180deg, #0a1628 0%, #0f1d35 30%, #132340 50%, #0a1628 100%); }
+      .stadium-bg .floodlight { position:absolute; width:200px; height:300px; top:-40px; }
+      .stadium-bg .floodlight.l { left:8%; }
+      .stadium-bg .floodlight.r { right:8%; }
+      .stadium-bg .floodlight::after { content:''; position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:4px; height:80px; background:linear-gradient(180deg, #334155, transparent); }
+      .stadium-bg .floodlight::before { content:''; position:absolute; top:0; left:50%; transform:translateX(-50%); width:30px; height:8px; background:#e2e8f0; border-radius:2px; box-shadow:0 0 30px 10px rgba(255,255,255,0.15), 0 40px 80px 20px rgba(255,255,255,0.05); }
+      .stadium-bg .stands { position:absolute; bottom:22%; left:0; right:0; height:35%; background:linear-gradient(180deg, transparent 0%, rgba(99,102,241,0.03) 20%, rgba(30,30,60,0.4) 100%); border-top:1px solid rgba(99,102,241,0.08); }
+      .stadium-bg .stands-dots { position:absolute; bottom:22%; left:5%; right:5%; height:30%; opacity:0.15; background-image:radial-gradient(circle, #94a3b8 0.5px, transparent 0.5px); background-size:8px 6px; animation:crowdShimmer 4s ease-in-out infinite alternate; }
+      @keyframes crowdShimmer { 0%{opacity:0.1} 50%{opacity:0.2} 100%{opacity:0.12} }
+
+      /* ── Cricket ground (oval + pitch) ── */
+      .stadium-bg .ground { position:absolute; bottom:4%; left:50%; transform:translateX(-50%); width:70%; height:38%; }
+      .stadium-bg .oval { position:absolute; inset:0; border-radius:50%; background:radial-gradient(ellipse, #15371a 0%, #0f2813 40%, #0a1f0e 70%, #071509 100%); border:2px solid rgba(34,197,94,0.12); box-shadow:inset 0 0 60px rgba(0,0,0,0.4); }
+      .stadium-bg .boundary-rope { position:absolute; inset:3%; border-radius:50%; border:1.5px dashed rgba(255,255,255,0.06); }
+      .stadium-bg .inner-circle { position:absolute; inset:25%; border-radius:50%; border:1px solid rgba(255,255,255,0.05); }
+      .stadium-bg .pitch { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:8%; height:50%; background:linear-gradient(180deg, #c4a55a 0%, #b8944e 50%, #c4a55a 100%); border-radius:2px; opacity:0.7; }
+      .stadium-bg .crease { position:absolute; left:50%; transform:translateX(-50%); width:14%; height:1px; background:rgba(255,255,255,0.3); }
+      .stadium-bg .crease.top { top:28%; }
+      .stadium-bg .crease.bot { bottom:28%; }
+
+      /* ── Animated light sweep ── */
+      .stadium-bg .light-sweep { position:absolute; top:0; left:-100%; width:50%; height:100%; background:linear-gradient(90deg, transparent, rgba(255,255,255,0.015), transparent); animation:sweep 8s linear infinite; pointer-events:none; }
+      @keyframes sweep { 0%{left:-50%} 100%{left:150%} }
+
+      /* ── Score HUD (top) ── */
+      .yt-hud { position:relative; z-index:5; }
+      .yt-top-bar { display:flex; align-items:center; padding:10px 20px; gap:12px; }
+      .yt-live-badge { display:flex; align-items:center; gap:5px; background:rgba(239,68,68,0.9); border-radius:4px; padding:3px 10px; }
+      .yt-live-badge .dot { width:7px; height:7px; border-radius:50%; background:#fff; animation:pulse 1.5s infinite; }
+      .yt-live-badge span { font-size:10px; font-weight:800; color:#fff; letter-spacing:0.12em; }
+      .yt-series-label { font-size:12px; color:#94a3b8; font-weight:500; flex:1; }
+      .yt-brand-label { font-size:11px; color:#334155; font-weight:700; letter-spacing:0.08em; }
+
+      /* ── Score strip ── */
+      .yt-score-strip { display:flex; align-items:center; margin:0 20px; background:rgba(0,0,0,0.6); backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,0.06); border-radius:12px; overflow:hidden; }
+      .yt-team { flex:1; padding:10px 18px; display:flex; align-items:center; gap:12px; }
+      .yt-team.batting-team { background:linear-gradient(90deg, rgba(99,102,241,0.1), transparent); }
+      .yt-team .t-name { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:#94a3b8; min-width:50px; }
+      .yt-team.batting-team .t-name { color:#e2e8f0; }
+      .yt-team .t-score { font-size:32px; font-weight:800; color:#fff; letter-spacing:-1px; }
+      .yt-team .t-score.dim { color:#334155; font-size:24px; }
+      .yt-team .t-overs { font-size:12px; color:#64748b; margin-left:8px; }
+      .yt-strip-center { padding:0 16px; display:flex; flex-direction:column; align-items:center; gap:2px; border-left:1px solid rgba(255,255,255,0.05); border-right:1px solid rgba(255,255,255,0.05); }
+      .yt-strip-center .crr-label { font-size:9px; color:#64748b; text-transform:uppercase; letter-spacing:0.06em; }
+      .yt-strip-center .crr-val { font-size:16px; font-weight:700; color:#f59e0b; }
+
+      /* ── Status + Win Prob ── */
+      .yt-status-strip { text-align:center; padding:6px 20px; font-size:12px; color:#f59e0b; font-weight:600; z-index:5; min-height:16px; }
+
+      .yt-wp-strip { display:flex; align-items:center; gap:6px; margin:0 20px 6px; z-index:5; }
+      .yt-wp-strip .wps-label { font-size:10px; font-weight:700; text-transform:uppercase; color:#64748b; min-width:32px; }
+      .yt-wp-strip .wps-pct { font-size:11px; font-weight:800; min-width:30px; }
+      .yt-wp-strip .wps-pct.t1 { color:#f97316; text-align:right; }
+      .yt-wp-strip .wps-pct.t2 { color:#06b6d4; }
+      .yt-wp-strip .wps-bar { flex:1; height:5px; background:#1e293b; border-radius:3px; overflow:hidden; display:flex; }
+      .yt-wp-strip .wps-f1 { height:100%; background:linear-gradient(90deg,#f97316,#fb923c); transition:width 0.8s ease; }
+      .yt-wp-strip .wps-f2 { height:100%; background:linear-gradient(90deg,#06b6d4,#22d3ee); transition:width 0.8s ease; }
+
+      /* ── Middle area (stadium shows through) ── */
+      .yt-middle { flex:1; z-index:1; }
+
+      /* ── Bottom panel ── */
+      .yt-bottom-panel { position:relative; z-index:5; }
+
+      /* ── Players bar ── */
+      .yt-players-bar { display:flex; gap:1px; margin:0 20px; background:rgba(0,0,0,0.5); backdrop-filter:blur(10px); border:1px solid rgba(255,255,255,0.05); border-radius:10px; overflow:hidden; }
+      .yt-pl { flex:1; padding:8px 14px; border-right:1px solid rgba(255,255,255,0.04); }
+      .yt-pl:last-child { border-right:none; }
+      .yt-pl .pl-role { font-size:8px; text-transform:uppercase; letter-spacing:0.1em; color:#475569; font-weight:600; }
+      .yt-pl .pl-img { width:56px; height:56px; border-radius:50%; object-fit:cover; border:2px solid rgba(255,255,255,0.1); background:#1e293b; flex-shrink:0; }
+      .yt-pl .pl-info { flex:1; min-width:0; }
+      .yt-pl .pl-name { font-size:13px; font-weight:700; margin:2px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#e2e8f0; }
+      .yt-pl .pl-name.on-strike::after { content:' *'; color:#6366f1; }
+      .yt-pl .pl-stat { font-size:22px; font-weight:800; }
+      .yt-pl .pl-stat small { font-size:12px; color:#64748b; font-weight:400; }
+      .yt-pl .pl-detail { font-size:10px; color:#64748b; margin-top:2px; }
+      .yt-pl.bowl { background:rgba(249,115,22,0.04); }
+      .yt-pl-inner { display:flex; align-items:center; gap:10px; }
+
+      /* Team logos in score strip */
+      .yt-team-logo { width:36px; height:36px; border-radius:50%; object-fit:contain; background:#1e293b; border:1px solid rgba(255,255,255,0.08); flex-shrink:0; }
+
+      /* ── Recent balls strip ── */
+      .yt-recent-strip { display:flex; align-items:center; gap:5px; padding:8px 20px; z-index:5; }
+      .yt-recent-strip .rs-label { font-size:9px; text-transform:uppercase; letter-spacing:0.08em; color:#475569; font-weight:600; margin-right:4px; }
+      .yt-ball { width:28px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:50%; font-size:11px; font-weight:700; border:1.5px solid #1e293b; color:#64748b; background:rgba(0,0,0,0.3); transition:all 0.3s ease; animation:ballPop 0.3s ease; }
+      @keyframes ballPop { from{transform:scale(0);opacity:0} to{transform:scale(1);opacity:1} }
+      .yt-ball.four { background:rgba(34,197,94,0.2); border-color:rgba(34,197,94,0.5); color:#4ade80; text-shadow:0 0 6px rgba(34,197,94,0.5); }
+      .yt-ball.six { background:rgba(234,179,8,0.2); border-color:rgba(234,179,8,0.5); color:#facc15; text-shadow:0 0 6px rgba(234,179,8,0.5); }
+      .yt-ball.wicket { background:rgba(239,68,68,0.2); border-color:rgba(239,68,68,0.5); color:#f87171; text-shadow:0 0 6px rgba(239,68,68,0.5); }
+      .yt-ball.dot { color:#334155; }
+
+      /* ── Commentary panel ── */
+      .yt-comm-panel { margin:0 20px 6px; background:rgba(0,0,0,0.5); backdrop-filter:blur(10px); border:1px solid rgba(255,255,255,0.05); border-radius:10px; padding:10px 16px; max-height:100px; overflow:hidden; }
+      .yt-c-item { padding:4px 0; animation:ytSlideIn 0.5s ease; }
+      @keyframes ytSlideIn { from{opacity:0;transform:translateX(-20px)} to{opacity:1;transform:translateX(0)} }
+      .yt-c-item .c-badge { display:inline-block; font-size:8px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; padding:2px 6px; border-radius:3px; margin-right:6px; }
+      .yt-c-item .c-badge.lead { background:rgba(245,158,11,0.2); color:#fbbf24; }
+      .yt-c-item .c-badge.color { background:rgba(139,92,246,0.2); color:#a78bfa; }
+      .yt-c-item .c-text { font-size:13px; color:#cbd5e1; line-height:1.4; }
+      .yt-c-item.old { opacity:0.3; }
+
+      /* ── Scrolling ticker (news channel style) ── */
+      .yt-ticker-bar { display:flex; align-items:center; background:linear-gradient(90deg, rgba(99,102,241,0.15), rgba(99,102,241,0.05), rgba(99,102,241,0.15)); border-top:1px solid rgba(99,102,241,0.2); padding:0; overflow:hidden; height:28px; z-index:5; }
+      .yt-ticker-label { background:rgba(99,102,241,0.9); color:#fff; font-size:9px; font-weight:800; letter-spacing:0.1em; padding:0 12px; height:100%; display:flex; align-items:center; white-space:nowrap; flex-shrink:0; }
+      .yt-ticker-scroll { flex:1; overflow:hidden; position:relative; height:100%; }
+      .yt-ticker-text { display:flex; align-items:center; height:100%; white-space:nowrap; font-size:12px; color:#94a3b8; font-weight:500; animation:tickerScroll 30s linear infinite; padding-left:100%; }
+      @keyframes tickerScroll { 0%{transform:translateX(0)} 100%{transform:translateX(-100%)} }
+      .yt-ticker-text .sep { color:#334155; margin:0 16px; }
+    </style>
+
+    <div class="yt-container" id="yt-overlay">
+      <!-- Stadium background -->
+      <div class="stadium-bg">
+        <div class="sky"></div>
+        <div class="floodlight l"></div>
+        <div class="floodlight r"></div>
+        <div class="stands"></div>
+        <div class="stands-dots"></div>
+        <div class="ground">
+          <div class="oval"></div>
+          <div class="boundary-rope"></div>
+          <div class="inner-circle"></div>
+          <div class="pitch"></div>
+          <div class="crease top"></div>
+          <div class="crease bot"></div>
+        </div>
+        <div class="light-sweep"></div>
+      </div>
+
+      <!-- HUD overlay -->
+      <div class="yt-hud">
+        <div class="yt-top-bar">
+          <div class="yt-live-badge"><div class="dot"></div><span>Live</span></div>
+          <span class="yt-series-label" id="yt-series">Select a match to begin</span>
+          <div class="lang-toggle" id="yt-lang-toggle">
+            <button class="lang-btn" data-lang="en" onclick="switchLang('en')">EN</button>
+            <button class="lang-btn active" data-lang="hi" onclick="switchLang('hi')">HI</button>
+            <button class="lang-btn" data-lang="kn" onclick="switchLang('kn')">KN</button>
+            <button class="lang-btn" data-lang="pa" onclick="switchLang('pa')">PA</button>
+            <button class="lang-btn" data-lang="hr" onclick="switchLang('hr')">HR</button>
+            <button class="lang-btn" data-lang="bh" onclick="switchLang('bh')">BH</button>
+          </div>
+        </div>
+
+        <div class="yt-score-strip">
+          <div class="yt-team batting-team">
+            <img class="yt-team-logo" id="yt-team1-logo" src="" style="display:none">
+            <span class="t-name" id="yt-batting-name">—</span>
+            <span class="t-score" id="yt-batting-score">0/0</span>
+            <span class="t-overs" id="yt-batting-overs">(0.0 ov)</span>
+          </div>
+          <div class="yt-strip-center">
+            <span class="crr-label">CRR</span>
+            <span class="crr-val" id="yt-crr">0.00</span>
+          </div>
+          <div class="yt-team">
+            <img class="yt-team-logo" id="yt-team2-logo" src="" style="display:none">
+            <span class="t-name" id="yt-bowling-name">—</span>
+            <span class="t-score dim" id="yt-bowling-score">—</span>
+            <span class="t-overs" id="yt-bowling-overs"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="yt-status-strip" id="yt-status"></div>
+
+      <div class="yt-wp-strip" id="yt-winprob" style="display:none;">
+        <span class="wps-label" id="yt-wp-t1">—</span>
+        <span class="wps-pct t1" id="yt-wp-p1">0%</span>
+        <div class="wps-bar"><div class="wps-f1" id="yt-wp-bar1" style="width:50%"></div><div class="wps-f2" id="yt-wp-bar2" style="width:50%"></div></div>
+        <span class="wps-pct t2" id="yt-wp-p2">0%</span>
+        <span class="wps-label" id="yt-wp-t2">—</span>
+      </div>
+
+      <!-- Stadium shows through here -->
+      <div class="yt-middle"></div>
+
+      <!-- Bottom panel -->
+      <div class="yt-bottom-panel">
+        <div class="yt-players-bar">
+          <div class="yt-pl">
+            <div class="pl-role">Batsman</div>
+            <div class="yt-pl-inner">
+              <img class="pl-img" id="yt-bat1-img" src="" onerror="this.style.display='none'">
+              <div class="pl-info">
+                <div class="pl-name on-strike" id="yt-bat1-name">—</div>
+                <div class="pl-stat"><span id="yt-bat1-runs">0</span><small> (<span id="yt-bat1-balls">0</span>)</small></div>
+                <div class="pl-detail" id="yt-bat1-detail"></div>
+              </div>
+            </div>
+          </div>
+          <div class="yt-pl">
+            <div class="pl-role">Batsman</div>
+            <div class="yt-pl-inner">
+              <img class="pl-img" id="yt-bat2-img" src="" onerror="this.style.display='none'">
+              <div class="pl-info">
+                <div class="pl-name" id="yt-bat2-name">—</div>
+                <div class="pl-stat"><span id="yt-bat2-runs">0</span><small> (<span id="yt-bat2-balls">0</span>)</small></div>
+                <div class="pl-detail" id="yt-bat2-detail"></div>
+              </div>
+            </div>
+          </div>
+          <div class="yt-pl bowl">
+            <div class="pl-role">Bowler</div>
+            <div class="yt-pl-inner">
+              <img class="pl-img" id="yt-bowler-img" src="" onerror="this.style.display='none'">
+              <div class="pl-info">
+                <div class="pl-name" id="yt-bowler-name">—</div>
+                <div class="pl-stat"><span id="yt-bowler-fig">0-0</span><small> (<span id="yt-bowler-ov">0</span>)</small></div>
+                <div class="pl-detail" id="yt-bowler-detail"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="yt-recent-strip" id="yt-recent">
+          <span class="rs-label">This Over</span>
+        </div>
+
+        <div class="yt-comm-panel" id="yt-commentary"></div>
+      </div>
+
+      <!-- Scrolling news ticker -->
+      <div class="yt-ticker-bar">
+        <div class="yt-ticker-label">AI COMMENTARY</div>
+        <div class="yt-ticker-scroll">
+          <div class="yt-ticker-text" id="yt-ticker">
+            <span>SunoCricket — Multi-Agent AI Cricket Commentary</span>
+            <span class="sep">|</span>
+            <span>Director orchestrates Analyst, Lead &amp; Color commentators</span>
+            <span class="sep">|</span>
+            <span>Powered by OpenAI Agents SDK + gpt-4o-mini-tts</span>
+            <span class="sep">|</span>
+            <span>Real-time ball-by-ball Hindi commentary with crowd audio</span>
+            <span class="sep">|</span>
+            <span>Built at the hackathon</span>
+            <span class="sep">|</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let evtSource = null, currentMatchId = null;
+    let selectedRuns = new Set();
+
+    // ── Tab switching ──
+    function switchTab(name) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelector(`.tab-panel#tab-${name}`).classList.add('active');
+      event.target.classList.add('active');
+      if (name === 'observability') { loadRuns(); loadStats(); loadAlerts(); }
+    }
+
+    // ── Match selector ──
+    function classifyMatch(m) {
+      const now = Date.now();
+      const start = new Date(m.startTime).getTime();
+      const hoursSinceStart = (now - start) / (1000 * 60 * 60);
+      const type = (m.matchType || '').toUpperCase();
+
+      // Max durations by format
+      let maxHours = 5; // default
+      if (type.includes('T10')) maxHours = 3;
+      else if (type.includes('T20')) maxHours = 5;
+      else if (type.includes('ODI') || type.includes('50')) maxHours = 10;
+      else if (type.includes('TEST')) maxHours = 72;
+      else maxHours = 5; // unknown format, assume short
+
+      if (start > now) return 'upcoming';
+      if (hoursSinceStart <= maxHours) return 'live';
+      return 'completed';
+    }
+
+    async function loadMatches() {
+      const res = await fetch('/api/matches');
+      const matches = await res.json();
+      const list = document.getElementById('match-list');
+      list.innerHTML = '';
+
+      // Classify each match
+      const classified = matches.map(m => ({ ...m, status: classifyMatch(m) }));
+
+      // Separate into groups
+      const live = classified.filter(m => m.status === 'live');
+      const upcoming = classified.filter(m => m.status === 'upcoming');
+      // Skip completed — don't show them
+
+      // Sort: IPL/PSL first within each group, then by start time
+      const priority = s => {
+        if (s.includes('Indian Premier League')) return 0;
+        if (s.includes('Pakistan Super League')) return 1;
+        return 2;
+      };
+      const sorter = (a, b) => priority(a.seriesName) - priority(b.seriesName) || new Date(a.startTime) - new Date(b.startTime);
+      live.sort(sorter);
+      upcoming.sort(sorter);
+
+      if (live.length > 0) {
+        const header = document.createElement('div');
+        header.style.cssText = 'font-size:0.7rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--green);font-weight:700;margin-bottom:0.4rem;margin-top:0.5rem;';
+        header.textContent = 'Live Now';
+        list.appendChild(header);
+        live.forEach(m => list.appendChild(makeMatchItem(m, 'live')));
+      }
+
+      if (upcoming.length > 0) {
+        const header = document.createElement('div');
+        header.style.cssText = 'font-size:0.7rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--yellow);font-weight:700;margin-bottom:0.4rem;margin-top:1rem;';
+        header.textContent = 'Upcoming';
+        list.appendChild(header);
+        upcoming.forEach(m => list.appendChild(makeMatchItem(m, 'upcoming')));
+      }
+
+      if (live.length === 0 && upcoming.length === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'color:var(--text-dim);text-align:center;padding:2rem;';
+        empty.textContent = 'No live or upcoming matches right now.';
+        list.appendChild(empty);
+      }
+    }
+
+    function makeMatchItem(m, status) {
+      const div = document.createElement('div');
+      div.className = 'match-item';
+      const timeStr = new Date(m.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const dateStr = new Date(m.startTime).toLocaleDateString([], { month: 'short', day: 'numeric' });
+      const when = status === 'upcoming' ? `${dateStr} ${timeStr}` : 'In Progress';
+      div.innerHTML = `
+        <div>
+          <div class="teams">${m.team1.shortName} vs ${m.team2.shortName}</div>
+          <div class="series">${m.seriesName}${m.matchType ? ' \u00b7 ' + m.matchType : ''}</div>
+        </div>
+        <div style="text-align:right;">
+          <div class="${status === 'live' ? 'status-live' : 'status-upcoming'}">${status === 'live' ? 'Live' : when}</div>
+        </div>`;
+      div.onclick = () => selectMatch(m);
+      return div;
+    }
+
+    async function selectMatch(match) {
+      currentMatchId = match.matchId;
+      await fetch(`/api/select/${match.matchId}`);
+      document.getElementById('match-selector').style.display = 'none';
+      document.getElementById('match-view').style.display = 'block';
+      document.getElementById('series-name').textContent = `${match.seriesName} \u00b7 ${match.matchType}`;
+      document.getElementById('team1-name').textContent = match.team1.shortName;
+      document.getElementById('team2-name').textContent = match.team2.shortName;
+      // YouTube overlay
+      document.getElementById('yt-series').textContent = `${match.seriesName} \u00b7 ${match.matchType}`;
+      document.getElementById('yt-bowling-name').textContent = match.team2.shortName;
+      ytRecentBalls = [];
+      ytCommentaryItems = [];
+      document.getElementById('yt-recent').innerHTML = '<span class="rs-label">This Over</span>';
+      document.getElementById('yt-commentary').innerHTML = '';
+      connectSSE();
+
+      // Auto-enable radio + crowd on match select
+      if (!radioEnabled) {
+        radioEnabled = true;
+        const btn = document.getElementById('radio-btn');
+        btn.className = 'radio-btn on';
+        btn.textContent = 'Radio ON';
+        await startCrowd();
+      }
+    }
+
+    function showSelector() {
+      if (evtSource) evtSource.close();
+      document.getElementById('match-selector').style.display = 'flex';
+      document.getElementById('match-view').style.display = 'none';
+      document.getElementById('commentary-list').innerHTML = '';
+      loadMatches();
+    }
+
+    // ── SSE ──
+    function connectSSE() {
+      if (evtSource) evtSource.close();
+      evtSource = new EventSource('/api/events');
+
+      // Auto-reconnect on error (OBS browser source stays alive)
+      evtSource.onerror = () => {
+        console.log('[SSE] Connection lost, reconnecting in 3s...');
+        evtSource.close();
+        setTimeout(connectSSE, 3000);
+      };
+
+      evtSource.addEventListener('state', e => {
+        const s = JSON.parse(e.data);
+        if (s.scorecard) updateScore(s.scorecard, s.liveBall, s.innings1Score);
+        s.ballEvents?.forEach(ev => addCommentaryItem(ev));
+      });
+      evtSource.addEventListener('score', e => {
+        const d = JSON.parse(e.data);
+        updateScore(d.scorecard, d.liveBall, d.innings1Score);
+        ytUpdateScore(d.scorecard, d.liveBall, d.innings1Score);
+        if (d.winProbability) { updateWinProbability(d.winProbability); ytUpdateWinProb(d.winProbability); }
+        if (d.matchStatus) {
+          document.getElementById('target-bar').textContent = d.matchStatus; document.getElementById('target-bar').style.display = 'block';
+          document.getElementById('yt-status').textContent = d.matchStatus;
+        }
+        if (d.images) ytUpdateImages(d.images);
+      });
+      evtSource.addEventListener('ball', e => {
+        const data = JSON.parse(e.data);
+        addCommentaryItem(data);
+        triggerCrowdFromBall(data);
+        ytAddBall(data);
+      });
+      evtSource.addEventListener('fill', e => {
+        const d = JSON.parse(e.data);
+        d.segments?.forEach(seg => { addFillItem(seg); ytAddCommentary(seg); });
+      });
+      evtSource.addEventListener('welcome', e => {
+        const d = JSON.parse(e.data);
+        d.segments?.forEach(seg => { addWelcomeItem(seg); ytAddCommentary(seg); });
+      });
+      evtSource.addEventListener('audio', handleAudioEvent);
+    }
+
+    // ── Score update ──
+    function updateScore(sc, ball, innings1Score) {
+      if (!sc) return;
+      document.getElementById('team1-score').textContent = `${sc.runs}/${sc.wickets}`;
+      document.getElementById('team1-overs').textContent = `${sc.overs} overs`;
+      document.getElementById('team1-name').textContent = sc.battingTeamShort;
+      if (innings1Score) {
+        const p = innings1Score.match(/(\d+)\/(\d+)\s*\((.+)\)/);
+        if (p) { document.getElementById('team2-score').textContent = `${p[1]}/${p[2]}`; document.getElementById('team2-overs').textContent = p[3]+' overs'; }
+      }
+      if (sc.batsmen?.length>=1) { const b=sc.batsmen[0]; document.getElementById('bat1-name').textContent=b.name||'\u2014'; document.getElementById('bat1-name').className='name'+(b.onStrike?' on-strike':''); document.getElementById('bat1-runs').textContent=b.runs; document.getElementById('bat1-balls').textContent=b.balls; }
+      if (sc.batsmen?.length>=2) { const b=sc.batsmen[1]; document.getElementById('bat2-name').textContent=b.name||'\u2014'; document.getElementById('bat2-name').className='name'+(b.onStrike?' on-strike':''); document.getElementById('bat2-runs').textContent=b.runs; document.getElementById('bat2-balls').textContent=b.balls; }
+      if (sc.bowler) { document.getElementById('bowler-name').textContent=sc.bowler.name||'\u2014'; document.getElementById('bowler-figures').textContent=`${sc.bowler.wickets}-${sc.bowler.runs}`; document.getElementById('bowler-overs').textContent=sc.bowler.overs; }
+    }
+
+    function updateWinProbability(wp) {
+      const el = document.getElementById('win-prob'); el.style.display = 'flex';
+      document.getElementById('wp-team1').textContent = wp.team1.shortName;
+      document.getElementById('wp-team2').textContent = wp.team2.shortName;
+      document.getElementById('wp-pct1').textContent = wp.team1.percent+'%';
+      document.getElementById('wp-pct2').textContent = wp.team2.percent+'%';
+      document.getElementById('wp-bar1').style.width = wp.team1.percent+'%';
+      document.getElementById('wp-bar2').style.width = wp.team2.percent+'%';
+    }
+
+    // ── Commentary items ──
+    function addCommentaryItem(event) {
+      const list = document.getElementById('commentary-list');
+      const {ball, segments, agentSequence} = event;
+      const outcome = ball.latestOutcome.toLowerCase().trim();
+      let badgeClass='runs', badgeText=outcome;
+      if(outcome==='0'){badgeClass='dot';badgeText='\u00b7';}
+      else if(outcome==='4'){badgeClass='four';}
+      else if(outcome==='6'){badgeClass='six';}
+      else if(outcome==='w'||outcome.startsWith('^')){badgeClass='wicket';badgeText='W';}
+      else if(outcome.includes('wd')||outcome.includes('nb')){badgeClass='extra';}
+
+      const segHtml = (segments||[]).map(s =>
+        `<div class="segment"><span class="agent-badge ${s.agent}">${s.agent}</span><span class="seg-text">${escapeHtml(s.text)}</span></div>`
+      ).join('');
+
+      const div = document.createElement('div');
+      div.className = 'commentary-item';
+      div.innerHTML = `
+        <div class="over-label">${ball.overNo-1}.${ball.ballNo-1}</div>
+        <div class="outcome-badge ball-pip ${badgeClass}">${badgeText}</div>
+        <div class="text">
+          <span class="ball-desc">${ball.batsman} ${badgeClass==='wicket'?'out!':'to'} ${ball.bowler}</span>
+          ${segHtml}
+        </div>`;
+      list.insertBefore(div, list.firstChild);
+      while(list.children.length>50) list.removeChild(list.lastChild);
+    }
+
+    function addWelcomeItem(seg) {
+      const list = document.getElementById('commentary-list');
+      const div = document.createElement('div');
+      div.className = 'commentary-item';
+      div.style.borderLeft = '3px solid var(--accent)';
+      div.innerHTML = `
+        <div class="over-label" style="color:var(--accent);font-size:0.65rem;">LIVE</div>
+        <div style="min-width:32px;"></div>
+        <div class="text"><div class="segment"><span class="agent-badge ${seg.agent}">${seg.agent}</span><span class="seg-text">${escapeHtml(seg.text)}</span></div></div>`;
+      list.insertBefore(div, list.firstChild);
+    }
+
+    function addFillItem(seg) {
+      const list = document.getElementById('commentary-list');
+      const div = document.createElement('div');
+      div.className = 'commentary-item';
+      div.style.opacity = '0.7';
+      div.innerHTML = `
+        <div class="over-label" style="color:var(--text-dim);">fill</div>
+        <div style="min-width:32px;"></div>
+        <div class="text"><div class="segment"><span class="agent-badge ${seg.agent}">${seg.agent}</span><span class="seg-text">${escapeHtml(seg.text)}</span></div></div>`;
+      list.insertBefore(div, list.firstChild);
+    }
+
+    // ── Radio / Audio + Crowd Ambience ──
+    let radioEnabled = false;
+    const audioQueue = [];
+    let isPlayingAudio = false;
+
+    // ── Crowd audio — real stadium recordings ──
+    let crowdCtx = null;
+    let crowdAmbienceGain = null; // main ambient loop volume
+    let crowdSwellGain = null;    // roar/cheer layer volume
+    let crowdRunning = false;
+    let ambienceSource = null;
+    let ambienceBuffer = null;
+    let roarBuffer = null;
+    let cheerBuffer = null;
+    const CROWD_AMBIENCE_VOL = 0.09;
+
+    async function initCrowdAudio() {
+      if (crowdCtx) return;
+      crowdCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+      // Load all audio files in parallel
+      const [ambBuf, roarBuf, cheerBuf] = await Promise.all([
+        loadAudioBuffer('/audio/crowd_ambience.mp3'),
+        loadAudioBuffer('/audio/crowd_roar.mp3'),
+        loadAudioBuffer('/audio/crowd_cheer.mp3'),
+      ]);
+      ambienceBuffer = ambBuf;
+      roarBuffer = roarBuf;
+      cheerBuffer = cheerBuf;
+
+      // Ambience gain node
+      crowdAmbienceGain = crowdCtx.createGain();
+      crowdAmbienceGain.gain.value = 0;
+      crowdAmbienceGain.connect(crowdCtx.destination);
+
+      // Swell gain node (for roar/cheer overlays)
+      crowdSwellGain = crowdCtx.createGain();
+      crowdSwellGain.gain.value = 0;
+      crowdSwellGain.connect(crowdCtx.destination);
+    }
+
+    async function loadAudioBuffer(url) {
+      const res = await fetch(url);
+      const arrayBuf = await res.arrayBuffer();
+      return crowdCtx.decodeAudioData(arrayBuf);
+    }
+
+    async function startCrowd() {
+      if (crowdRunning) return;
+      await initCrowdAudio();
+      await crowdCtx.resume();
+
+      // Start looping ambience
+      ambienceSource = crowdCtx.createBufferSource();
+      ambienceSource.buffer = ambienceBuffer;
+      ambienceSource.loop = true;
+      // Crossfade loop: slight detune for natural feel
+      ambienceSource.detune.value = -50 + Math.random() * 100;
+      ambienceSource.connect(crowdAmbienceGain);
+      ambienceSource.start();
+
+      // Fade in
+      crowdAmbienceGain.gain.linearRampToValueAtTime(CROWD_AMBIENCE_VOL, crowdCtx.currentTime + 2);
+      crowdRunning = true;
+    }
+
+    function stopCrowd() {
+      if (!crowdRunning || !crowdCtx) return;
+      crowdAmbienceGain.gain.linearRampToValueAtTime(0, crowdCtx.currentTime + 1.5);
+      setTimeout(() => {
+        if (ambienceSource) { try { ambienceSource.stop(); } catch {} ambienceSource = null; }
+      }, 2000);
+      crowdRunning = false;
+    }
+
+    // Play a one-shot crowd swell (roar or cheer) on top of ambience
+    function crowdSwell(intensity, type) {
+      if (!crowdRunning || !crowdCtx) return;
+      const buffer = type === 'roar' ? roarBuffer : cheerBuffer;
+      if (!buffer) return;
+
+      const source = crowdCtx.createBufferSource();
+      source.buffer = buffer;
+
+      const gain = crowdCtx.createGain();
+      const volume = 0.15 + intensity * 0.45; // 0.15 to 0.6
+      gain.gain.setValueAtTime(0, crowdCtx.currentTime);
+      gain.gain.linearRampToValueAtTime(volume, crowdCtx.currentTime + 0.15); // fast attack
+      // Fade out over the duration of the clip
+      const dur = buffer.duration;
+      gain.gain.linearRampToValueAtTime(0, crowdCtx.currentTime + dur * 0.9);
+
+      source.connect(gain);
+      gain.connect(crowdCtx.destination);
+      source.start();
+
+      // Also swell the base ambience slightly
+      const t = crowdCtx.currentTime;
+      const ambiPeak = CROWD_AMBIENCE_VOL * (1 + intensity * 0.8);
+      crowdAmbienceGain.gain.cancelScheduledValues(t);
+      crowdAmbienceGain.gain.setValueAtTime(crowdAmbienceGain.gain.value, t);
+      crowdAmbienceGain.gain.linearRampToValueAtTime(ambiPeak, t + 0.3);
+      crowdAmbienceGain.gain.linearRampToValueAtTime(CROWD_AMBIENCE_VOL, t + dur * 0.8);
+    }
+
+    async function switchLang(code) {
+      const res = await fetch(`/api/language/${code}`, { method: 'POST' });
+      if (res.ok) {
+        // Update all lang toggles (both commentary and YouTube tabs)
+        document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll(`.lang-btn[data-lang="${code}"]`).forEach(b => b.classList.add('active'));
+      }
+    }
+
+    async function toggleRadio() {
+      radioEnabled = !radioEnabled;
+      const btn = document.getElementById('radio-btn');
+      btn.className = 'radio-btn ' + (radioEnabled ? 'on' : 'off');
+      btn.textContent = radioEnabled ? 'Radio ON' : 'Radio OFF';
+      if (radioEnabled) {
+        await startCrowd();
+      } else {
+        stopCrowd();
+        audioQueue.length = 0;
+      }
+    }
+
+    function handleAudioEvent(e) {
+      if (!radioEnabled) return;
+      const {audio, text, agent, priority} = JSON.parse(e.data);
+      if (!audio) return;
+      if (priority === 'ball') audioQueue.unshift({audio, text, agent});
+      else audioQueue.push({audio, text, agent});
+      playNextAudio();
+    }
+
+    // Detect outcome from the latest ball event for crowd reaction
+    function triggerCrowdFromBall(event) {
+      if (!crowdRunning) return;
+      const outcome = (event.ball?.latestOutcome || '').toLowerCase().trim();
+      if (outcome === '6') crowdSwell(1.0, 'roar');        // massive roar for six
+      else if (outcome === '4') crowdSwell(0.7, 'cheer');   // big cheer for four
+      else if (outcome === 'w' || outcome.startsWith('^')) crowdSwell(0.95, 'roar'); // wicket roar
+      // dots and singles: just the ambient loop, no swell
+    }
+
+    async function playNextAudio() {
+      if (isPlayingAudio || audioQueue.length === 0) return;
+      isPlayingAudio = true;
+      const {audio, text, agent} = audioQueue.shift();
+      document.getElementById('now-speaking').textContent = `${agent} speaking...`;
+      try {
+        // Duck crowd volume slightly while commentary plays
+        if (crowdAmbienceGain && crowdRunning) {
+          crowdAmbienceGain.gain.linearRampToValueAtTime(CROWD_AMBIENCE_VOL * 0.3, crowdCtx.currentTime + 0.3);
+        }
+        const blob = new Blob([Uint8Array.from(atob(audio), c => c.charCodeAt(0))], {type:'audio/mpeg'});
+        const url = URL.createObjectURL(blob);
+        const player = new Audio(url);
+        await new Promise((resolve, reject) => { player.onended=resolve; player.onerror=reject; player.play().catch(reject); });
+        URL.revokeObjectURL(url);
+        // Restore crowd volume
+        if (crowdAmbienceGain && crowdRunning) {
+          crowdAmbienceGain.gain.linearRampToValueAtTime(CROWD_AMBIENCE_VOL, crowdCtx.currentTime + 0.8);
+        }
+      } catch {}
+      isPlayingAudio = false;
+      document.getElementById('now-speaking').textContent = '';
+      await new Promise(r => setTimeout(r, 200));
+      if (audioQueue.length > 0) playNextAudio();
+    }
+
+    // ═══════ OBSERVABILITY ═══════
+
+    async function loadStats() {
+      const res = await fetch('/api/traces/stats');
+      const s = await res.json();
+      document.getElementById('obs-stats').innerHTML = `
+        <div class="obs-stat"><div class="label">Total Runs</div><div class="value">${s.totalRuns}</div></div>
+        <div class="obs-stat"><div class="label">Total Cost</div><div class="value">$${s.totalCost.toFixed(4)}</div></div>
+        <div class="obs-stat"><div class="label">Total Tokens</div><div class="value">${s.totalTokens.toLocaleString()}</div></div>
+        <div class="obs-stat"><div class="label">Avg Cost/Run</div><div class="value">$${s.avgCostPerRun.toFixed(4)}</div></div>
+        <div class="obs-stat"><div class="label">Avg Duration</div><div class="value">${(s.avgDurationMs/1000).toFixed(1)}s</div></div>
+        <div class="obs-stat"><div class="label">Failure Rate</div><div class="value">${(s.failureRate*100).toFixed(1)}%</div></div>`;
+    }
+
+    async function loadAlerts() {
+      const res = await fetch('/api/traces/alerts?unacknowledged=true');
+      const alerts = await res.json();
+      const container = document.getElementById('alerts-container');
+      if (!alerts.length) { container.innerHTML = ''; return; }
+      container.innerHTML = alerts.map(a => `
+        <div class="alert-item ${a.severity}">
+          <span class="alert-severity ${a.severity}">${a.severity}</span>
+          <span style="flex:1">${escapeHtml(a.message)}</span>
+          <button class="back-btn" onclick="ackAlert('${a.id}')">Dismiss</button>
+        </div>`).join('');
+    }
+
+    async function ackAlert(id) {
+      await fetch(`/api/traces/alerts/${id}/acknowledge`, {method:'POST'});
+      loadAlerts();
+    }
+
+    async function loadRuns() {
+      const res = await fetch('/api/traces/runs?limit=50');
+      const runs = await res.json();
+      const tbody = document.getElementById('runs-tbody');
+      tbody.innerHTML = runs.map(r => `
+        <tr onclick="loadTrace('${r.id}')">
+          <td><input type="checkbox" onclick="event.stopPropagation(); toggleRunSelect('${r.id}', this)" ${selectedRuns.has(r.id)?'checked':''}></td>
+          <td style="font-family:monospace;font-size:0.72rem;">${r.id.slice(0,8)}</td>
+          <td>${r.ball_id}</td>
+          <td style="font-size:0.72rem;">${r.agent_sequence||'-'}</td>
+          <td>${r.total_tokens}</td>
+          <td>$${r.total_cost.toFixed(4)}</td>
+          <td>${r.ended_at ? ((r.ended_at-r.started_at)/1000).toFixed(1)+'s' : '-'}</td>
+          <td><span class="run-status ${r.status}">${r.status}</span></td>
+        </tr>`).join('');
+    }
+
+    function toggleRunSelect(id, checkbox) {
+      if (checkbox.checked) selectedRuns.add(id);
+      else selectedRuns.delete(id);
+    }
+
+    async function loadTrace(runId) {
+      const res = await fetch(`/api/traces/run/${runId}`);
+      const traces = await res.json();
+      document.getElementById('trace-run-id').textContent = runId.slice(0,8);
+      const tree = document.getElementById('trace-tree');
+      tree.innerHTML = '';
+
+      // Build tree from flat list
+      const byParent = {};
+      traces.forEach(t => {
+        const pid = t.parent_id || 'root';
+        if (!byParent[pid]) byParent[pid] = [];
+        byParent[pid].push(t);
+      });
+
+      function renderNode(trace, depth) {
+        const agentColor = trace.agent==='lead' ? 'var(--lead-color)' : trace.agent==='color' ? 'var(--color-color)' : trace.agent==='analyst' ? 'var(--analyst-color)' : 'var(--text-dim)';
+        const div = document.createElement('div');
+        div.className = `trace-node depth-${Math.min(depth,3)}`;
+        div.style.marginLeft = (depth*16)+'px';
+        div.innerHTML = `
+          <div class="node-header">
+            <span class="node-agent" style="color:${agentColor}">${trace.agent}</span>
+            <span class="node-action">${trace.action}</span>
+            ${trace.duration_ms ? `<span class="node-duration">${trace.duration_ms}ms</span>` : ''}
+            ${trace.tokens_in || trace.tokens_out ? `<span class="node-tokens">${trace.tokens_in}+${trace.tokens_out} tok</span>` : ''}
+          </div>
+          ${trace.output ? `<div class="node-output">${escapeHtml(trace.output.slice(0,400))}</div>` : ''}`;
+        tree.appendChild(div);
+        (byParent[trace.id]||[]).forEach(child => renderNode(child, depth+1));
+      }
+
+      (byParent['root']||traces.filter(t=>!t.parent_id)).forEach(t => renderNode(t, 0));
+      document.getElementById('trace-panel').classList.add('visible');
+    }
+
+    async function doDiff() {
+      const ids = [...selectedRuns];
+      if (ids.length < 2) { alert('Select exactly 2 runs to diff'); return; }
+      const res = await fetch(`/api/traces/diff?run1=${ids[0]}&run2=${ids[1]}`);
+      const diff = await res.json();
+
+      const grid = document.getElementById('diff-grid');
+      grid.innerHTML = `
+        <div class="diff-col">
+          <div class="diff-title">Run ${diff.run1.id.slice(0,8)} — Ball ${diff.run1.ball_id} — $${diff.run1.total_cost.toFixed(4)} — ${diff.run1.total_tokens} tok</div>
+          ${diff.traces1.map(t => `<div style="margin-bottom:6px;"><span class="agent-badge ${t.agent}">${t.agent}</span> <span style="font-size:0.72rem;color:var(--text-dim)">${t.action}</span>${t.output?`<div style="font-size:0.75rem;color:#a1a1aa;margin-top:2px;">${escapeHtml(t.output.slice(0,200))}</div>`:''}</div>`).join('')}
+        </div>
+        <div class="diff-col">
+          <div class="diff-title">Run ${diff.run2.id.slice(0,8)} — Ball ${diff.run2.ball_id} — $${diff.run2.total_cost.toFixed(4)} — ${diff.run2.total_tokens} tok</div>
+          ${diff.traces2.map(t => `<div style="margin-bottom:6px;"><span class="agent-badge ${t.agent}">${t.agent}</span> <span style="font-size:0.72rem;color:var(--text-dim)">${t.action}</span>${t.output?`<div style="font-size:0.75rem;color:#a1a1aa;margin-top:2px;">${escapeHtml(t.output.slice(0,200))}</div>`:''}</div>`).join('')}
+        </div>`;
+      document.getElementById('diff-panel').classList.add('visible');
+    }
+
+    async function doTraceSearch() {
+      const q = document.getElementById('trace-search').value.trim();
+      if (!q) return;
+      const res = await fetch(`/api/traces/search?q=${encodeURIComponent(q)}`);
+      const results = await res.json();
+      const tbody = document.getElementById('runs-tbody');
+      tbody.innerHTML = results.map(r => `
+        <tr onclick="loadTrace('${r.run_id}')">
+          <td></td>
+          <td style="font-family:monospace;font-size:0.72rem;">${r.run_id.slice(0,8)}</td>
+          <td>${r.run_ball_id||'-'}</td>
+          <td><span class="agent-badge ${r.agent}">${r.agent}</span> ${r.action}</td>
+          <td>${r.tokens_in+r.tokens_out}</td>
+          <td>$${r.cost.toFixed(4)}</td>
+          <td>${r.duration_ms}ms</td>
+          <td style="font-size:0.72rem;color:var(--text-dim);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml((r.output||'').slice(0,80))}</td>
+        </tr>`).join('');
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str || '';
+      return div.innerHTML;
+    }
+
+    // ═══════ YOUTUBE OVERLAY UPDATES ═══════
+
+    let ytRecentBalls = [];
+    let ytCommentaryItems = [];
+
+    function ytUpdateScore(sc, ball, innings1Score) {
+      if (!sc) return;
+      document.getElementById('yt-batting-name').textContent = sc.battingTeamShort;
+      document.getElementById('yt-batting-score').textContent = `${sc.runs}/${sc.wickets}`;
+      document.getElementById('yt-batting-overs').textContent = `(${sc.overs} ov)`;
+
+      if (innings1Score) {
+        const p = innings1Score.match(/(\d+)\/(\d+)\s*\((.+)\)/);
+        if (p) {
+          document.getElementById('yt-bowling-score').textContent = `${p[1]}/${p[2]}`;
+          document.getElementById('yt-bowling-overs').textContent = `(${p[3]} ov)`;
+        }
+      }
+
+      // CRR
+      const runs = parseInt(sc.runs, 10);
+      const overs = parseFloat(sc.overs);
+      document.getElementById('yt-crr').textContent = overs > 0 ? (runs / overs).toFixed(2) : '0.00';
+
+      // Players
+      if (sc.batsmen?.length >= 1) {
+        const b = sc.batsmen[0];
+        document.getElementById('yt-bat1-name').textContent = b.name || '—';
+        document.getElementById('yt-bat1-name').className = 'pl-name' + (b.onStrike ? ' on-strike' : '');
+        document.getElementById('yt-bat1-runs').textContent = b.runs;
+        document.getElementById('yt-bat1-balls').textContent = b.balls;
+      }
+      if (sc.batsmen?.length >= 2) {
+        const b = sc.batsmen[1];
+        document.getElementById('yt-bat2-name').textContent = b.name || '—';
+        document.getElementById('yt-bat2-name').className = 'pl-name' + (b.onStrike ? ' on-strike' : '');
+        document.getElementById('yt-bat2-runs').textContent = b.runs;
+        document.getElementById('yt-bat2-balls').textContent = b.balls;
+      }
+      if (sc.bowler) {
+        document.getElementById('yt-bowler-name').textContent = sc.bowler.name || '—';
+        document.getElementById('yt-bowler-fig').textContent = `${sc.bowler.wickets}-${sc.bowler.runs}`;
+        document.getElementById('yt-bowler-ov').textContent = sc.bowler.overs;
+      }
+    }
+
+    function ytUpdateImages(images) {
+      if (!images) return;
+      // Team logos
+      if (images.team1?.logoUrl) {
+        const el = document.getElementById('yt-team1-logo');
+        el.src = images.team1.logoUrl; el.style.display = 'block';
+        el.onerror = () => el.style.display = 'none';
+      }
+      if (images.team2?.logoUrl) {
+        const el = document.getElementById('yt-team2-logo');
+        el.src = images.team2.logoUrl; el.style.display = 'block';
+        el.onerror = () => el.style.display = 'none';
+      }
+      // Player images
+      if (images.striker?.imageUrl) {
+        const el = document.getElementById('yt-bat1-img');
+        el.src = images.striker.imageUrl; el.style.display = 'block';
+        el.onerror = () => el.style.display = 'none';
+      }
+      if (images.nonStriker?.imageUrl) {
+        const el = document.getElementById('yt-bat2-img');
+        el.src = images.nonStriker.imageUrl; el.style.display = 'block';
+        el.onerror = () => el.style.display = 'none';
+      }
+      if (images.bowler?.imageUrl) {
+        const el = document.getElementById('yt-bowler-img');
+        el.src = images.bowler.imageUrl; el.style.display = 'block';
+        el.onerror = () => el.style.display = 'none';
+      }
+    }
+
+    function ytUpdateWinProb(wp) {
+      if (!wp) return;
+      document.getElementById('yt-winprob').style.display = 'flex';
+      document.getElementById('yt-wp-t1').textContent = wp.team1.shortName;
+      document.getElementById('yt-wp-t2').textContent = wp.team2.shortName;
+      document.getElementById('yt-wp-p1').textContent = wp.team1.percent + '%';
+      document.getElementById('yt-wp-p2').textContent = wp.team2.percent + '%';
+      document.getElementById('yt-wp-bar1').style.width = wp.team1.percent + '%';
+      document.getElementById('yt-wp-bar2').style.width = wp.team2.percent + '%';
+    }
+
+    function ytAddBall(event) {
+      if (!event.ball) return;
+      const outcome = (event.ball.latestOutcome || '').toLowerCase().trim();
+
+      // Check if over changed — reset recent balls
+      if (event.ball.ballNo <= 1 && ytRecentBalls.length > 0) {
+        ytRecentBalls = [];
+      }
+
+      let cls = '', label = outcome;
+      if (outcome === '0') { cls = 'dot'; label = '•'; }
+      else if (outcome === '4') cls = 'four';
+      else if (outcome === '6') cls = 'six';
+      else if (outcome === 'w' || outcome.startsWith('^')) { cls = 'wicket'; label = 'W'; }
+      else if (outcome.includes('wd')) { cls = 'wide'; label = 'WD'; }
+      else if (outcome.includes('nb')) { cls = 'nb'; label = 'NB'; }
+
+      ytRecentBalls.push({ cls, label });
+      if (ytRecentBalls.length > 12) ytRecentBalls.shift();
+
+      const container = document.getElementById('yt-recent');
+      container.innerHTML = '<span class="rs-label">This Over</span>' +
+        ytRecentBalls.map(b => `<div class="yt-ball ${b.cls}">${b.label}</div>`).join('');
+
+      // Add commentary
+      if (event.segments) {
+        event.segments.forEach(seg => ytAddCommentary(seg));
+      }
+    }
+
+    function ytAddCommentary(seg) {
+      ytCommentaryItems.unshift(seg);
+      if (ytCommentaryItems.length > 4) ytCommentaryItems.pop();
+
+      const container = document.getElementById('yt-commentary');
+      container.innerHTML = ytCommentaryItems.map((s, i) =>
+        `<div class="yt-c-item ${i > 0 ? 'old' : ''}">
+          <span class="c-badge ${s.agent}">${s.agent}</span>
+          <span class="c-text">${escapeHtml(s.text)}</span>
+        </div>`
+      ).join('');
+    }
+
+    // Hook into existing SSE events for YouTube overlay
+    const _origUpdateScore = updateScore;
+    const origUpdateScore = function(sc, ball, inn) {
+      _origUpdateScore(sc, ball, inn);
+      ytUpdateScore(sc, ball, inn);
+    };
+    // Monkey-patch — we'll also hook in connectSSE
+
+    // ── Init ──
+    loadMatches();
+  </script>
+</body>
+</html>

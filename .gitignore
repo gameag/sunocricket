@@ -1,0 +1,10 @@
+node_modules/
+.env
+traces.db
+traces.db-shm
+traces.db-wal
+server.log
+/tmp/
+*.log
+dist/
+.opencode/
